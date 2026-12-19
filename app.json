@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "REAL FACT",
+    "slug": "real-fact-news",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.realfact.news"
+    },
+    "android": {
+      "package": "com.realfact.news",
+      "adaptiveIcon": {
+        "backgroundColor": "#101F3B"
+      }
+    },
+    "splash": {
+      "backgroundColor": "#101F3B"
+    }
+  }
+}
