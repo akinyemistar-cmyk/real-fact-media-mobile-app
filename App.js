@@ -11,37 +11,86 @@ const INITIAL_STORIES = [];
 
 const CATEGORIES = ["All", "Politics", "Nigeria", "Business", "World", "Entertainment", "Sports", "Investigations", "Opinion"];
 
-export default function App() {
-  const [tab, setTab] = useState("Home");
-  const [stories, setStories] = useState(INITIAL_STORIES);
-  const [breakingHeadline, setBreakingHeadline] = useState("Loading breaking news…");
-  const [feedStatus, setFeedStatus] = useState("Connecting to REAL FACT newsroom…");
-  useEffect(() => {
-    let alive = true;
-    async function loadStories() {
-      const { data: articles, error } = await supabaseClient.from("articles").select("id,title,summary,content,featured_image,category_id,author_id,published_at,created_at").eq("status", "published").order("published_at", { ascending: false, nullsFirst: false }).limit(80);
+
+useEffect(() => {
+  let alive = true;
+
+  async function loadStories() {
+    try {
+      const response = await fetch(
+        "https://real-fact-media-api.realfactmedia.workers.dev/articles"
+      );
+
+      const articles = await response.json();
+
+      if (!response.ok) {
+        throw new Error(articles.error || "Unable to load articles.");
+      }
+
       if (!alive) return;
-      if (error) { setFeedStatus("Unable to load live news: " + error.message); return; }
-      const categoryIds = [...new Set((articles || []).map(a => a.category_id).filter(Boolean))];
-      const authorIds = [...new Set((articles || []).map(a => a.author_id).filter(Boolean))];
-      let categories = {}, authors = {};
-      if (categoryIds.length) { const r = await supabaseClient.from("categories").select("id,name").in("id", categoryIds); if (!r.error) (r.data || []).forEach(x => categories[x.id] = x.name); }
-      if (authorIds.length) { const r = await supabaseClient.from("profiles").select("id,full_name").in("id", authorIds); if (!r.error) (r.data || []).forEach(x => authors[x.id] = x.full_name); }
-      if (!alive) return;
-      setStories((articles || []).map(a => ({ id:a.id, title:a.title, category:categories[a.category_id] || "News", summary:a.summary || "", body:a.content || "", image:a.featured_image || "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80", author:authors[a.author_id] || "REAL FACT Desk", date:a.published_at ? new Date(a.published_at).toLocaleDateString() : new Date(a.created_at).toLocaleDateString() })));
-      setFeedStatus((articles || []).length ? "Live newsroom updates" : "No published stories yet.");
+
+      const list = Array.isArray(articles) ? articles : [];
+
+      setStories(list.map(a => {
+        const body = a.content || "";
+
+        return {
+          id: a.id,
+          title: a.title || "Untitled article",
+          category: a.category || "News",
+          summary: body.replace(/<[^>]*>/g, "").slice(0, 180),
+          body,
+          image: a.image_url ||
+            "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80",
+          author: "REAL FACT Desk",
+          date: a.created_at
+            ? new Date(a.created_at).toLocaleDateString()
+            : ""
+        };
+      }));
+
+      setFeedStatus(
+        list.length ? "Live newsroom updates" : "No published stories yet."
+      );
+    } catch (error) {
+      if (alive) {
+        setFeedStatus("Unable to load live news: " + error.message);
+      }
     }
-    async function loadBreaking() {
-      const { data, error } = await supabaseClient.from("breaking_news").select("headline,status,created_at,expired_at").eq("status", "published").order("created_at", { ascending:false }).limit(10);
-      if (!alive) return;
-      if (error) { setBreakingHeadline("Breaking news is temporarily unavailable."); return; }
-      const active = (data || []).find(x => !x.expired_at || new Date(x.expired_at) > new Date());
-      setBreakingHeadline(active?.headline || "No active breaking news at the moment.");
+  }
+
+  async function loadBreaking() {
+    const { data, error } = await supabaseClient
+      .from("breaking_news")
+      .select("headline,status,created_at,expired_at")
+      .eq("status", "published")
+      .order("created_at", { ascending: false })
+      .limit(10);
+
+    if (!alive) return;
+
+    if (error) {
+      setBreakingHeadline("Breaking news is temporarily unavailable.");
+      return;
     }
-    loadStories(); loadBreaking();
-    const channel = supabaseClient.channel("real-fact-mobile-news").on("postgres_changes", { event:"*", schema:"public", table:"articles" }, loadStories).on("postgres_changes", { event:"*", schema:"public", table:"breaking_news" }, loadBreaking).subscribe();
-    return () => { alive = false; supabaseClient.removeChannel(channel); };
-  }, []);
+
+    const active = (data || []).find(
+      x => !x.expired_at || new Date(x.expired_at) > new Date()
+    );
+
+    setBreakingHeadline(
+      active?.headline || "No active breaking news at the moment."
+    );
+  }
+
+  loadStories();
+  loadBreaking();
+
+  return () => {
+    alive = false;
+  };
+}, []);
+
   const [selected, setSelected] = useState(null);
   const [category, setCategory] = useState("All");
   const [query, setQuery] = useState("");
