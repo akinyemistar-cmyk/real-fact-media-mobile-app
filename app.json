@@ -19,6 +19,9 @@
     },
     "splash": {
       "backgroundColor": "#101F3B"
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }
