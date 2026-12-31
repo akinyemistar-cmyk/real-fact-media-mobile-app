@@ -4,7 +4,7 @@
     "name": "REAL FACT MEDIA",
     "slug": "real-fact-news",
     "version": "1.0.0",
-    "newArchEnabled": true,
+   "newArchEnabled": true,
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
