@@ -1196,7 +1196,7 @@ const styles = StyleSheet.create({
   },
   bottomTab: { flex: 1, alignItems: "center", paddingVertical: 5 },
   bottomTabText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
-  bottomTabTextActive: { color: COLORS.red, fontWeight: "900" }
+  bottomTabTextActive: { color: COLORS.red, fontWeight: "900" },
 tickerViewport: {
   backgroundColor: COLORS.navy,
   height: 48,
