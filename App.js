@@ -695,19 +695,31 @@ export default function App() {
   }
 
   function renderBreaking() {
-    return (
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
-      >
-        <View style={styles.content}>
-          <SectionHeader title="Breaking News" hint={nigeriaStatus} />
-          <BreakingTicker
-  articles={nigeriaNews}
-  onPressArticle={article => openExternal(article.url)}
-  status={nigeriaStatus}
-/>
-  }
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refreshAll}
+        />
+      }
+    >
+      <View style={styles.content}>
+        <SectionHeader
+          title="Breaking News"
+          hint={nigeriaStatus}
+        />
+
+        <BreakingTicker
+          articles={nigeriaNews}
+          onPressArticle={article => openExternal(article.url)}
+          status={nigeriaStatus}
+        />
+      </View>
+    </ScrollView>
+  );
+}
 
   function renderInternational() {
     return (
