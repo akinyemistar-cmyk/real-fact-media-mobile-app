@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
+import React, { useEffect, useMemo, useRef, useState } from "react";
+
+  import {
   SafeAreaView, View, Text, ScrollView, TouchableOpacity,
   TextInput, Image, StyleSheet, StatusBar, Alert, Linking,
-  RefreshControl, ActivityIndicator
+  RefreshControl, ActivityIndicator, Animated
 } from "react-native";
 import { supabaseClient } from "./supabaseClient";
 
@@ -67,7 +68,87 @@ const uniqueArticles = items => {
     return true;
   });
 };
+function BreakingTicker({ articles = [], onPressArticle, status }) {
+  const scrollX = useRef(new Animated.Value(0)).current;
 
+  const [contentWidth, setContentWidth] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(0);
+
+  useEffect(() => {
+    if (!articles.length || !contentWidth || !viewportWidth) {
+      return;
+    }
+
+    scrollX.setValue(0);
+
+    const animation = Animated.loop(
+      Animated.timing(scrollX, {
+        toValue: -contentWidth,
+        duration: Math.max(18000, contentWidth * 30),
+        useNativeDriver: true,
+        isInteraction: false,
+      })
+    );
+
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
+  }, [articles.length, contentWidth, viewportWidth, scrollX]);
+
+  if (!articles.length) {
+    return (
+      <View style={styles.tickerViewport}>
+        <Text style={styles.tickerText}>
+          {status || "Loading breaking news..."}
+        </Text>
+      </View>
+    );
+  }
+
+  const renderHeadlines = (copy) => (
+    <View
+      style={styles.tickerContent}
+      onLayout={
+        copy === 1
+          ? event => setContentWidth(event.nativeEvent.layout.width)
+          : undefined
+      }
+    >
+      {articles.map((article, index) => (
+        <TouchableOpacity
+          key={`${copy}-${article.id || index}`}
+          style={styles.tickerItem}
+          activeOpacity={0.8}
+          onPress={() => onPressArticle(article)}
+        >
+          <Text style={styles.tickerText} numberOfLines={1}>
+            {article.title}
+          </Text>
+          <Text style={styles.tickerSeparator}> • </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  return (
+    <View
+      style={styles.tickerViewport}
+      onLayout={event => setViewportWidth(event.nativeEvent.layout.width)}
+    >
+      <Animated.View
+        style={[
+          styles.tickerTrack,
+          { transform: [{ translateX: scrollX }] }
+        ]}
+      >
+        {renderHeadlines(1)}
+        {renderHeadlines(2)}
+      </Animated.View>
+    </View>
+  );
+}
 export default function App() {
   const [tab, setTab] = useState("Home");
   const [section, setSection] = useState("Home");
@@ -396,17 +477,39 @@ export default function App() {
     }
   }
 
-  async function openExternal(url) {
-    if (!url || !/^https?:\/\//i.test(url)) {
-      Alert.alert("Link unavailable", "There is no external article link available.");
-      return;
-    }
-    try {
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert("Unable to open link", "Please try again.");
-    }
+ async function openExternal(url) {
+  const articleUrl = String(url || "").trim();
+
+  if (!articleUrl) {
+    Alert.alert(
+      "Link unavailable",
+      "The original publisher did not provide an article link."
+    );
+    return;
   }
+
+  let validUrl;
+
+  try {
+    validUrl = new URL(articleUrl);
+
+    if (!["http:", "https:"].includes(validUrl.protocol)) {
+      throw new Error("Invalid protocol");
+    }
+  } catch {
+    Alert.alert("Invalid article link", "This article link is not valid.");
+    return;
+  }
+
+  try {
+    await Linking.openURL(validUrl.toString());
+  } catch (error) {
+    Alert.alert(
+      "Unable to open article",
+      "Your phone could not open this publisher's link. Please try again."
+    );
+  }
+}
 
   function sendAdvertisingEmail(packageTitle) {
     const subject = encodeURIComponent(`Real Fact Media - ${packageTitle}`);
@@ -545,21 +648,10 @@ export default function App() {
               hint={nigeriaStatus}
               onPress={() => navigate("Breaking News")}
             />
-            {nigeriaNews.slice(0, 8).map(article => (
-              <TouchableOpacity
-                key={article.id}
-                style={styles.headlineRow}
-                activeOpacity={0.8}
-                onPress={() => openExternal(article.url)}
-              >
-                <View style={styles.headlineDot} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.headlineText}>{article.title}</Text>
-                  <Text style={styles.headlineMeta}>{article.source} · {article.date}</Text>
-                </View>
-                <Text style={styles.headlineArrow}>›</Text>
-              </TouchableOpacity>
-            ))}
+            <BreakingTicker
+  articles={nigeriaNews.slice(0, 8)}
+  onPressArticle={article => openExternal(article.url)}
+/>
 
             <SectionHeader
               title="International News"
@@ -610,25 +702,11 @@ export default function App() {
       >
         <View style={styles.content}>
           <SectionHeader title="Breaking News" hint={nigeriaStatus} />
-          {nigeriaNews.map(article => (
-            <TouchableOpacity
-              key={article.id}
-              style={styles.headlineRow}
-              activeOpacity={0.8}
-              onPress={() => openExternal(article.url)}
-            >
-              <View style={styles.headlineDot} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.headlineText}>{article.title}</Text>
-                <Text style={styles.headlineMeta}>{article.source} · {article.date}</Text>
-              </View>
-              <Text style={styles.headlineArrow}>›</Text>
-            </TouchableOpacity>
-          ))}
-          {!nigeriaNews.length && <Text style={styles.empty}>{nigeriaStatus}</Text>}
-        </View>
-      </ScrollView>
-    );
+          <BreakingTicker
+  articles={nigeriaNews}
+  onPressArticle={article => openExternal(article.url)}
+  status={nigeriaStatus}
+/>
   }
 
   function renderInternational() {
@@ -1107,4 +1185,40 @@ const styles = StyleSheet.create({
   bottomTab: { flex: 1, alignItems: "center", paddingVertical: 5 },
   bottomTabText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
   bottomTabTextActive: { color: COLORS.red, fontWeight: "900" }
+tickerViewport: {
+  backgroundColor: COLORS.navy,
+  height: 48,
+  overflow: "hidden",
+  justifyContent: "center",
+  borderRadius: 6,
+  marginBottom: 12,
+},
+
+tickerTrack: {
+  flexDirection: "row",
+  alignItems: "center",
+},
+
+tickerContent: {
+  flexDirection: "row",
+  alignItems: "center",
+},
+
+tickerItem: {
+  flexDirection: "row",
+  alignItems: "center",
+  paddingHorizontal: 12,
+},
+
+tickerText: {
+  color: COLORS.white,
+  fontSize: 13,
+  fontWeight: "700",
+},
+
+tickerSeparator: {
+  color: COLORS.yellow,
+  fontSize: 16,
+  fontWeight: "bold",
+},
 });
