@@ -1,131 +1,68 @@
-
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  SafeAreaView,
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Image,
-  StyleSheet,
-  StatusBar,
-  Alert,
-  Linking,
-  RefreshControl,
-  ActivityIndicator
+  SafeAreaView, View, Text, ScrollView, TouchableOpacity,
+  TextInput, Image, StyleSheet, StatusBar, Alert, Linking,
+  RefreshControl, ActivityIndicator
 } from "react-native";
 import { supabaseClient } from "./supabaseClient";
 
 const API = "https://real-fact-media-api.realfactmedia.workers.dev";
 const RADIO_URL = "https://eu4.fastcast4u.com/start/realfactradio";
-const WEBSITE = "https://real-fact-media-website.realfactmedia.workers.dev/";
-const NIGERIA_FEED =
-  "https://raw.githubusercontent.com/akinyemistar-cmyk/real-fact-media-website/main/online-news.json";
+const NIGERIA_FEED = "https://raw.githubusercontent.com/akinyemistar-cmyk/real-fact-media-website/main/online-news.json";
 const GDELT_URL = "https://api.gdeltproject.org/api/v2/doc/doc";
 const EMAIL = "realfactmedianews@gmail.com";
+const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80";
 
 const COLORS = {
-  navy: "#101F3B",
-  red: "#D92735",
-  yellow: "#F5C518",
-  background: "#F4F6F9",
-  white: "#FFFFFF",
-  text: "#172033",
-  muted: "#687386",
-  border: "#E7EAF0",
-  green: "#16834A"
+  navy: "#101F3B", red: "#D92735", yellow: "#F5C518",
+  bg: "#F4F6F9", white: "#FFFFFF", ink: "#172033",
+  muted: "#687386", line: "#E7EAF0", green: "#16834A"
 };
 
-const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80";
-
 const CATEGORIES = [
-  "All",
-  "Politics",
-  "Nigeria",
-  "Business",
-  "World",
-  "Entertainment",
-  "Sports",
-  "Investigations",
-  "Opinion"
+  "All", "Politics", "Nigeria", "Business", "World",
+  "Entertainment", "Sports", "Investigations", "Opinion"
 ];
 
 const SECTIONS = [
-  "Home",
-  "Latest News",
-  "Breaking News",
-  "International News",
-  "Politics",
-  "Nigeria",
-  "Business",
-  "World",
-  "Entertainment",
-  "Sports",
-  "Investigations",
-  "Opinion",
-  "Radio",
-  "Live Broadcast",
-  "Podcasts",
-  "Fashion Empire",
-  "Documentaries",
-  "Movies",
-  "Advertise With Us",
-  "Admin"
+  "Home", "Latest News", "Breaking News", "International News",
+  "Politics", "Nigeria", "Business", "World", "Entertainment",
+  "Sports", "Investigations", "Opinion", "Radio", "Live Broadcast",
+  "Podcasts", "Fashion Empire", "Documentaries", "Movies",
+  "Advertise With Us", "Admin"
 ];
 
 const AD_PACKAGES = [
   {
-    title: "Sponsored Articles",
-    price: "₦35,000",
-    description:
-      "Promote your brand, product or service through professionally presented sponsored articles."
+    title: "Sponsored Articles", price: "₦35,000",
+    description: "Promote your brand, product or service through professionally presented sponsored articles."
   },
   {
-    title: "Business Spotlight",
-    price: "₦25,000",
-    description:
-      "Put your business in the spotlight and introduce your products and services to our audience."
+    title: "Business Spotlight", price: "₦25,000",
+    description: "Put your business in the spotlight and introduce your products and services to our audience."
   },
   {
-    title: "Video Advertising",
-    price: "₦50,000",
-    description:
-      "Showcase your brand through engaging video advertising on Real Fact Media."
+    title: "Video Advertising", price: "₦50,000",
+    description: "Showcase your brand through engaging video advertising on Real Fact Media."
   },
   {
-    title: "Radio Advertising",
-    price: "₦30,000",
-    description:
-      "Reach listeners through advertising opportunities on Real Fact Radio."
+    title: "Radio Advertising", price: "₦30,000",
+    description: "Reach listeners through advertising opportunities on Real Fact Radio."
   }
 ];
 
-const clean = value =>
-  value === null || value === undefined ? "" : String(value).trim();
-
-const validImage = value =>
-  typeof value === "string" && /^https?:\/\//i.test(value)
-    ? value
-    : FALLBACK_IMAGE;
-
+const clean = value => value == null ? "" : String(value).trim();
+const imageUrl = value => value && /^https?:\/\//i.test(value) ? value : FALLBACK_IMAGE;
 const formatDate = value => {
   if (!value) return "Latest";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Latest"
-    : date.toLocaleDateString();
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "Latest" : d.toLocaleDateString();
 };
-
-const uniqueArticles = articles => {
+const uniqueArticles = items => {
   const seen = new Set();
-
-  return articles.filter(article => {
-    const title = clean(article.title).toLowerCase();
-
+  return items.filter(item => {
+    const title = clean(item.title).toLowerCase();
     if (!title || seen.has(title)) return false;
-
     seen.add(title);
     return true;
   });
@@ -139,15 +76,13 @@ export default function App() {
   const [stories, setStories] = useState([]);
   const [nigeriaNews, setNigeriaNews] = useState([]);
   const [internationalNews, setInternationalNews] = useState([]);
-
   const [feedStatus, setFeedStatus] = useState("Loading published stories...");
   const [nigeriaStatus, setNigeriaStatus] = useState("Loading Nigerian headlines...");
-  const [internationalStatus, setInternationalStatus] = useState(
-    "Loading international headlines..."
-  );
-
+  const [internationalStatus, setInternationalStatus] = useState("Loading international headlines...");
   const [refreshing, setRefreshing] = useState(false);
+
   const [query, setQuery] = useState("");
+  const [homeQuery, setHomeQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [saved, setSaved] = useState([]);
 
@@ -155,110 +90,66 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [adminAuthorized, setAdminAuthorized] = useState(false);
   const [adminLoading, setAdminLoading] = useState(false);
-  const [adminMessage, setAdminMessage] = useState(
-    "Sign in with your administrator account."
-  );
+  const [adminMessage, setAdminMessage] = useState("Sign in with your administrator account.");
   const [pendingArticles, setPendingArticles] = useState([]);
   const [reviewNotes, setReviewNotes] = useState({});
   const [reviewingId, setReviewingId] = useState(null);
 
-  // Load published articles from the Real Fact Media Publishing API.
-  // This includes PageCMS articles and approved journalist submissions.
-
+  // Public publishing feed: PageCMS stories and administrator-approved journalist stories.
   async function loadStories() {
     try {
       const response = await fetch(`${API}/articles`);
       const data = await response.json();
-
       if (!response.ok || !Array.isArray(data)) {
-        throw new Error("Could not load published articles.");
+        throw new Error(data?.error || "Could not load published articles.");
       }
-
-      const formatted = data.map(article => ({
+      setStories(data.map(article => ({
         id: String(article.id),
         title: clean(article.title),
         summary: clean(article.summary),
-        content: clean(article.content),
-        category: clean(article.category) || "General",
-        image: validImage(article.image_url),
+        content: clean(article.content || article.body || article.full_text || article.article_body || article.text || article.summary),
+        category: clean(article.category || article.section || article.type) || "General",
+        image: imageUrl(article.image_url || article.featured_image || article.image),
+        url: clean(article.url || article.link || article.source_url) || null,
         date: formatDate(article.published_at || article.created_at),
         author: "REAL FACT MEDIA"
-      }));
-
-      setStories(formatted);
-      setFeedStatus(
-        formatted.length
-          ? "Live publishing feed"
-          : "No published stories yet."
-      );
-    } catch (error) {
-      setFeedStatus("Latest news temporarily unavailable.");
+      })));
+      setFeedStatus(data.length ? "Live publishing feed" : "No published stories yet.");
+    } catch {
+      setFeedStatus("Latest news temporarily unavailable. Pull down to refresh.");
     }
   }
 
-  // Nigerian breaking headlines use the same online-news.json
-  // source as the Real Fact Media live website.
-
+  // Matches the live website's online-news.json Nigerian breaking-news feed.
   async function loadNigeriaNews() {
     try {
       const response = await fetch(`${NIGERIA_FEED}?t=${Date.now()}`);
-
-      if (!response.ok) {
-        throw new Error("Nigerian news feed unavailable.");
-      }
-
+      if (!response.ok) throw new Error("Nigerian feed unavailable.");
       const data = await response.json();
-
-      const source = Array.isArray(data)
-        ? data
-        : Array.isArray(data.articles)
-          ? data.articles
-          : [];
-
+      const source = Array.isArray(data) ? data : (Array.isArray(data.articles) ? data.articles : []);
       const filtered = source.filter(article => {
         const cat = clean(article.category).toLowerCase();
-        const country = clean(
-          article.country || article.sourcecountry
-        ).toLowerCase();
-
-        return (
-          cat.includes("nigeria") ||
-          country === "nigeria" ||
-          country === "ng"
-        );
+        const country = clean(article.country || article.sourcecountry).toLowerCase();
+        return cat.includes("nigeria") || country === "nigeria" || country === "ng";
       });
-
-      const formatted = uniqueArticles(filtered)
-        .slice(0, 25)
-        .map((article, index) => ({
-          id: String(article.id || `ng-${index}`),
-          title: clean(article.title),
-          summary: clean(article.summary || article.description),
-          category: "Nigeria",
-          image: article.image || article.image_url || null,
-          url: article.url || article.link || null,
-          source: clean(article.source || article.publisher) || "News Desk",
-          date: formatDate(
-            article.published_at ||
-            article.publishedAt ||
-            article.created_at
-          )
-        }));
-
-      setNigeriaNews(formatted);
-      setNigeriaStatus(
-        formatted.length
-          ? `${formatted.length} Nigerian headlines available`
-          : "No Nigerian headlines available."
-      );
-    } catch (error) {
-      setNigeriaStatus("Nigerian headlines temporarily unavailable.");
+      const result = uniqueArticles(filtered).slice(0, 25).map((article, index) => ({
+        id: String(article.id || `ng-${index}`),
+        title: clean(article.title),
+        summary: clean(article.summary || article.description),
+        category: "Nigeria",
+        image: article.image || article.image_url || null,
+        url: clean(article.url || article.link || article.source_url || article.article_url) || null,
+        source: clean(article.source || article.publisher) || "News Desk",
+        date: formatDate(article.published_at || article.publishedAt || article.created_at)
+      }));
+      setNigeriaNews(result);
+      setNigeriaStatus(result.length ? `${result.length} Nigerian headlines available` : "No Nigerian headlines available.");
+    } catch {
+      setNigeriaStatus("Nigerian headlines temporarily unavailable. Pull down to refresh.");
     }
   }
 
-  // International headlines use the GDELT query configured
-  // for the live Real Fact Media website.
-
+  // Matches the live website's GDELT international headlines query.
   async function loadInternationalNews() {
     try {
       const params = new URLSearchParams({
@@ -269,89 +160,55 @@ export default function App() {
         timespan: "24h",
         sort: "DateDesc"
       });
-
-      const response = await fetch(
-        `${GDELT_URL}?${params.toString()}`
-      );
-
-      if (!response.ok) {
-        throw new Error("International news feed unavailable.");
-      }
-
+      const response = await fetch(`${GDELT_URL}?${params.toString()}`);
+      if (!response.ok) throw new Error("International feed unavailable.");
       const data = await response.json();
-      const source = Array.isArray(data.articles)
-        ? data.articles
-        : [];
-
-      const formatted = uniqueArticles(
-        source.filter(article =>
-          /^https?:\/\//i.test(clean(article.url))
-        )
-      )
-        .slice(0, 20)
-        .map((article, index) => ({
-          id: `world-${index}`,
-          title: clean(article.title),
-          url: article.url,
-          country: clean(article.sourcecountry) || "International",
-          source:
-            clean(article.sourceCommonName || article.domain) ||
-            "International News",
-          image: article.socialimage || null,
-          date: formatDate(article.seendate)
-        }));
-
-      setInternationalNews(formatted);
-      setInternationalStatus(
-        formatted.length
-          ? `${formatted.length} international headlines available`
-          : "No international headlines available."
-      );
-    } catch (error) {
-      setInternationalStatus(
-        "International headlines temporarily unavailable."
-      );
+      const source = Array.isArray(data.articles) ? data.articles : [];
+      const result = uniqueArticles(source.filter(article =>
+        /^https?:\/\//i.test(clean(article.url))
+      )).slice(0, 20).map((article, index) => ({
+        id: `world-${index}`,
+        title: clean(article.title),
+        url: clean(article.url || article.link || article.url_mobile) || null,
+        country: clean(article.sourcecountry) || "International",
+        source: clean(article.sourceCommonName || article.domain) || "International News",
+        image: article.socialimage || null,
+        date: formatDate(article.seendate)
+      }));
+      setInternationalNews(result);
+      setInternationalStatus(result.length ? `${result.length} international headlines available` : "No international headlines available.");
+    } catch {
+      setInternationalStatus("International headlines temporarily unavailable. Pull down to refresh.");
     }
   }
 
   async function refreshAll() {
     setRefreshing(true);
-
-    await Promise.all([
-      loadStories(),
-      loadNigeriaNews(),
-      loadInternationalNews()
-    ]);
-
+    await Promise.all([loadStories(), loadNigeriaNews(), loadInternationalNews()]);
     setRefreshing(false);
   }
 
   useEffect(() => {
     refreshAll();
-
     const timer = setInterval(() => {
       loadStories();
       loadNigeriaNews();
       loadInternationalNews();
     }, 30 * 60 * 1000);
-
     return () => clearInterval(timer);
   }, []);
-  // ADMINISTRATOR AUTHENTICATION
 
+  // Administrator requests are authenticated by the Worker using the Supabase session token.
   async function getAccessToken() {
     const { data, error } = await supabaseClient.auth.getSession();
-
     if (error || !data?.session?.access_token) {
       throw new Error("Your session has expired. Please sign in again.");
     }
-
     return data.session.access_token;
   }
 
   async function adminRequest(path, options = {}) {
     const token = await getAccessToken();
-
     const response = await fetch(`${API}${path}`, {
       ...options,
       headers: {
@@ -360,42 +217,26 @@ export default function App() {
         ...(options.headers || {})
       }
     });
-
-    let result = {};
-
+    let result;
     try {
       result = await response.json();
-    } catch (error) {
+    } catch {
       result = {};
     }
-
-    if (!response.ok) {
-      throw new Error(
-        result?.error || `Request failed (${response.status}).`
-      );
-    }
-
+    if (!response.ok) throw new Error(result?.error || `Request failed (${response.status}).`);
     return result;
   }
 
   async function loadPendingArticles() {
     setAdminLoading(true);
-
     try {
       const result = await adminRequest("/admin/pending");
-
-      if (!Array.isArray(result)) {
-        throw new Error("Unexpected pending articles response.");
-      }
-
+      if (!Array.isArray(result)) throw new Error("Unexpected pending articles response.");
       setPendingArticles(result);
       setAdminAuthorized(true);
-
-      setAdminMessage(
-        result.length
-          ? `${result.length} article(s) awaiting review.`
-          : "Administrator login successful. No pending articles."
-      );
+      setAdminMessage(result.length
+        ? `${result.length} article(s) awaiting review.`
+        : "Administrator login successful. No pending articles.");
     } catch (error) {
       setAdminAuthorized(false);
       setAdminMessage(error.message);
@@ -406,60 +247,40 @@ export default function App() {
 
   async function adminLogin() {
     if (!email.trim() || !password) {
-      Alert.alert(
-        "Login required",
-        "Enter your administrator email and password."
-      );
+      Alert.alert("Login required", "Enter your administrator email and password.");
       return;
     }
-
     setAdminLoading(true);
     setAdminMessage("Signing in...");
-
     try {
-      const { data, error } =
-        await supabaseClient.auth.signInWithPassword({
-          email: email.trim(),
-          password
-        });
-
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      });
       if (error) throw error;
-
-      if (!data?.session?.access_token) {
-        throw new Error("No login session was returned.");
-      }
+      if (!data?.session?.access_token) throw new Error("No login session was returned.");
 
       const result = await adminRequest("/admin/pending");
-
-      if (!Array.isArray(result)) {
-        throw new Error("Could not retrieve pending articles.");
-      }
+      if (!Array.isArray(result)) throw new Error("Could not retrieve pending articles.");
 
       setPendingArticles(result);
       setAdminAuthorized(true);
       setPassword("");
-
-      setAdminMessage(
-        result.length
-          ? `${result.length} article(s) awaiting review.`
-          : "Administrator login successful. No pending articles."
-      );
+      setAdminMessage(result.length
+        ? `${result.length} article(s) awaiting review.`
+        : "Administrator login successful. No pending articles.");
     } catch (error) {
       await supabaseClient.auth.signOut();
-
       setAdminAuthorized(false);
       setPendingArticles([]);
       setAdminMessage(error.message);
-
       Alert.alert("Administrator login", error.message);
     } finally {
       setAdminLoading(false);
     }
   }
-
   async function adminLogout() {
     await supabaseClient.auth.signOut();
-
     setAdminAuthorized(false);
     setPendingArticles([]);
     setEmail("");
@@ -469,54 +290,39 @@ export default function App() {
 
   async function reviewArticle(article, action) {
     const approved = action === "approve";
-
     Alert.alert(
       approved ? "Approve article?" : "Reject article?",
       approved
         ? "This article will be published on Real Fact Media."
         : "This article will be rejected and will not be published.",
       [
-        {
-          text: "Cancel",
-          style: "cancel"
-        },
+        { text: "Cancel", style: "cancel" },
         {
           text: approved ? "Approve" : "Reject",
           style: approved ? "default" : "destructive",
-
           onPress: async () => {
             setReviewingId(String(article.id));
-
             try {
               await adminRequest(
                 `/admin/articles/${encodeURIComponent(article.id)}/${action}`,
                 {
                   method: "POST",
                   body: JSON.stringify({
-                    review_notes:
-                      reviewNotes[String(article.id)] || null
+                    review_notes: reviewNotes[String(article.id)] || null
                   })
                 }
               );
-
               Alert.alert(
                 approved ? "Published" : "Rejected",
-                approved
-                  ? "The article has been approved and published."
-                  : "The article has been rejected."
+                approved ? "The article has been approved and published." : "The article has been rejected."
               );
-
               setReviewNotes(previous => {
                 const next = { ...previous };
                 delete next[String(article.id)];
                 return next;
               });
-
               await loadPendingArticles();
-
-              if (approved) {
-                await loadStories();
-              }
+              if (approved) await loadStories();
             } catch (error) {
               Alert.alert("Review failed", error.message);
             } finally {
@@ -530,1770 +336,775 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-
     async function restoreAdminSession() {
       const { data } = await supabaseClient.auth.getSession();
-
-      if (active && data?.session) {
-        await loadPendingArticles();
-      }
+      if (active && data?.session) await loadPendingArticles();
     }
-
     restoreAdminSession();
-
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
 
-  // SEARCH AND CATEGORY FILTERING
-
-  const filteredStories = useMemo(() => {
-    return stories.filter(story => {
-      const categoryMatch =
-        category === "All" ||
-        story.category.toLowerCase() === category.toLowerCase();
-
-      const searchable =
-        `${story.title} ${story.summary} ${story.category}`.toLowerCase();
-
-      return (
-        categoryMatch &&
-        searchable.includes(query.toLowerCase())
-      );
-    });
-  }, [stories, category, query]);
-
-  // SAVED STORIES
-
-  function toggleSaved(id) {
-    setSaved(previous =>
-      previous.includes(id)
-        ? previous.filter(value => value !== id)
-        : [...previous, id]
-    );
+  function categoryMatches(storyCategory, requestedCategory) {
+    const value = clean(storyCategory).toLowerCase();
+    const requested = clean(requestedCategory).toLowerCase();
+    if (!requested || requested === "all") return true;
+    const aliases = {
+      nigeria: ["nigeria", "national", "local"],
+      business: ["business", "econom", "finance", "market", "industry"],
+      world: ["world", "international", "global", "foreign"],
+      opinion: ["opinion", "commentary", "editorial", "op-ed", "column", "viewpoint"],
+      politics: ["politic", "governance", "election"],
+      entertainment: ["entertainment", "celebrity", "movie", "music", "fashion"],
+      sports: ["sport", "football"]
+    };
+    const terms = aliases[requested] || [requested];
+    return terms.some(term => value.includes(term));
   }
 
-  // NAVIGATION
+  const filteredStories = useMemo(() => stories.filter(story => {
+    const categoryMatch = categoryMatches(story.category, category);
+    const searchable = `${story.title} ${story.summary} ${story.content} ${story.category}`.toLowerCase();
+    return categoryMatch && searchable.includes(query.trim().toLowerCase());
+  }), [stories, category, query]);
+
+  const homeSearchResults = useMemo(() => {
+    const allItems = [
+      ...stories.map(item => ({ ...item, kind: "published" })),
+      ...nigeriaNews.map(item => ({ ...item, kind: "external" })),
+      ...internationalNews.map(item => ({ ...item, kind: "external" }))
+    ];
+    const term = homeQuery.trim().toLowerCase();
+    if (!term) return [];
+    return allItems.filter(item =>
+      `${item.title || ""} ${item.summary || ""} ${item.content || ""} ${item.category || ""} ${item.source || ""}`.toLowerCase().includes(term)
+    ).slice(0, 20);
+  }, [stories, nigeriaNews, internationalNews, homeQuery]);
+
+  function toggleSaved(id) {
+    setSaved(previous => previous.includes(id)
+      ? previous.filter(value => value !== id)
+      : [...previous, id]);
+  }
 
   function navigate(destination) {
     setSelected(null);
     setSection(destination);
-
-    if (
-      ["Home", "Explore", "Saved", "About"].includes(destination)
-    ) {
+    if (["Home", "Explore", "Saved", "About"].includes(destination)) {
       setTab(destination);
     } else {
       setTab("Home");
     }
   }
 
-  // OPEN EXTERNAL ARTICLES AND MEDIA LINKS
-
   async function openExternal(url) {
     if (!url || !/^https?:\/\//i.test(url)) {
-      Alert.alert(
-        "Link unavailable",
-        "There is no external link available."
-      );
+      Alert.alert("Link unavailable", "There is no external article link available.");
       return;
     }
-
     try {
       await Linking.openURL(url);
-    } catch (error) {
-      Alert.alert(
-        "Unable to open link",
-        "Please try again."
-      );
+    } catch {
+      Alert.alert("Unable to open link", "Please try again.");
     }
   }
 
-  // ADVERTISING EMAIL
-
   function sendAdvertisingEmail(packageTitle) {
-    const subject = encodeURIComponent(
-      `Real Fact Media - ${packageTitle}`
-    );
-
+    const subject = encodeURIComponent(`Real Fact Media - ${packageTitle}`);
     const body = encodeURIComponent(
-      `Hello Real Fact Media,
-
-I am interested in the ${packageTitle} advertising package.
-
-Please provide more information about booking and payment.
-
-Thank you.`
+      `Hello Real Fact Media,\n\nI am interested in the ${packageTitle} advertising package.\n\nPlease provide more information about booking and payment.\n\nThank you.`
     );
-
-    Linking.openURL(
-      `mailto:${EMAIL}?subject=${subject}&body=${body}`
-    ).catch(() => {
-      Alert.alert(
-        "Email unavailable",
-        `Contact ${EMAIL} to book this package.`
-      );
-    });
+    Linking.openURL(`mailto:${EMAIL}?subject=${subject}&body=${body}`)
+      .catch(() => Alert.alert("Email unavailable", `Contact ${EMAIL} to book this package.`));
   }
 
-  // REUSABLE NEWS CARD
+  // ---------------- REUSABLE COMPONENTS ----------------
 
   function StoryCard({ story, featured = false }) {
     return (
       <TouchableOpacity
-        style={[
-          styles.card,
-          featured && styles.featuredCard
-        ]}
+        style={[styles.card, featured && styles.featuredCard]}
         activeOpacity={0.88}
         onPress={() => setSelected(story)}
       >
         <Image
-          source={{ uri: validImage(story.image) }}
-          style={
-            featured
-              ? styles.featuredImage
-              : styles.cardImage
-          }
+          source={{ uri: imageUrl(story.image) }}
+          style={featured ? styles.featuredImage : styles.cardImage}
         />
-
         <View style={styles.cardContent}>
-          <Text style={styles.category}>
-            {clean(story.category).toUpperCase()}
-          </Text>
-
-          <Text
-            style={[
-              styles.cardTitle,
-              featured && styles.featuredTitle
-            ]}
-          >
-            {story.title}
-          </Text>
-
-          {!!story.summary && (
-            <Text style={styles.summary} numberOfLines={3}>
-              {story.summary}
-            </Text>
-          )}
-
-          <Text style={styles.meta}>
-            {story.author || "REAL FACT MEDIA"} · {story.date}
-          </Text>
+          <Text style={styles.category}>{clean(story.category).toUpperCase()}</Text>
+          <Text style={[styles.cardTitle, featured && styles.featuredTitle]}>{story.title}</Text>
+          {!!story.summary && <Text style={styles.summary} numberOfLines={3}>{story.summary}</Text>}
+          <Text style={styles.meta}>{story.author || "REAL FACT MEDIA"} · {story.date}</Text>
         </View>
       </TouchableOpacity>
     );
   }
-
-  // EXTERNAL NEWS CARD
 
   function ExternalCard({ article, nigeria = false }) {
     return (
       <TouchableOpacity
         style={styles.card}
         activeOpacity={0.88}
-        onPress={() => {
-          if (article.url) openExternal(article.url);
-        }}
+        onPress={() => openExternal(article.url || article.link || article.source_url)}
       >
         {!!article.image && (
-          <Image
-            source={{ uri: validImage(article.image) }}
-            style={styles.cardImage}
-          />
+          <Image source={{ uri: imageUrl(article.image) }} style={styles.cardImage} />
         )}
-
         <View style={styles.cardContent}>
           <Text style={styles.category}>
-            {nigeria
-              ? "NIGERIA"
-              : clean(article.country).toUpperCase()}
+            {nigeria ? "NIGERIA" : clean(article.country).toUpperCase()}
           </Text>
-
-          <Text style={styles.cardTitle}>
-            {article.title}
-          </Text>
-
-          {!!article.summary && (
-            <Text style={styles.summary}>
-              {article.summary}
-            </Text>
-          )}
-
-          <Text style={styles.meta}>
-            {article.source || "News Desk"} · {article.date}
-          </Text>
-
-          {!!article.url && (
-            <Text style={styles.openLink}>
-              READ ORIGINAL REPORT →
-            </Text>
-          )}
+          <Text style={styles.cardTitle}>{article.title}</Text>
+          {!!article.summary && <Text style={styles.summary}>{article.summary}</Text>}
+          <Text style={styles.meta}>{article.source || "News Desk"} · {article.date}</Text>
+          {!!article.url && <Text style={styles.openLink}>OPEN FULL ARTICLE →</Text>}
         </View>
       </TouchableOpacity>
     );
   }
 
-  // SECTION HEADING
-
   function SectionHeader({ title, hint, onPress }) {
     return (
       <View style={styles.sectionHeader}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.sectionTitle}>
-            {title}
-          </Text>
-
-          {!!hint && (
-            <Text style={styles.sectionHint}>
-              {hint}
-            </Text>
-          )}
+          <Text style={styles.sectionTitle}>{title}</Text>
+          {!!hint && <Text style={styles.sectionHint}>{hint}</Text>}
         </View>
-
         {!!onPress && (
           <TouchableOpacity onPress={onPress}>
-            <Text style={styles.viewAll}>
-              VIEW ALL →
-            </Text>
+            <Text style={styles.viewAll}>VIEW ALL →</Text>
           </TouchableOpacity>
         )}
       </View>
     );
   }
-  // HOME PAGE
-
   function renderHome() {
-    const featured = stories[0];
-
     return (
       <ScrollView
-        contentContainerStyle={styles.page}
+        showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refreshAll}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={refreshAll} />
         }
       >
-        <View style={styles.welcomeBanner}>
-          <Text style={styles.brandName}>REAL FACT MEDIA</Text>
-          <Text style={styles.tagline}>
-            TRUTH WITHOUT COMPROMISE
-          </Text>
-          <Text style={styles.welcomeText}>
-            Journalism for the People
-          </Text>
-        </View>
-
-        <View style={styles.searchBox}>
+        <View style={styles.homeSearch}>
           <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search news and headlines..."
+            value={homeQuery}
+            onChangeText={setHomeQuery}
+            placeholder="Search Real Fact Media news..."
             placeholderTextColor={COLORS.muted}
             style={styles.searchInput}
+            returnKeyType="search"
           />
+          {homeQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setHomeQuery("")}>
+              <Text style={styles.clearSearch}>CLEAR</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        <SectionHeader
-          title="Latest News Headlines"
-          hint={feedStatus}
-          onPress={() => navigate("Latest News")}
-        />
-
-        {featured ? (
-          <StoryCard story={featured} featured />
+        {homeQuery.trim().length > 0 ? (
+          <View style={styles.content}>
+            <SectionHeader title="Search Results" hint={`${homeSearchResults.length} result(s)`} />
+            {homeSearchResults.map((item, index) =>
+              item.kind === "published" ? (
+                <StoryCard key={item.id || index} story={item} />
+              ) : (
+                <ExternalCard key={item.id || index} article={item} nigeria={item.category === "Nigeria"} />
+              )
+            )}
+            {!homeSearchResults.length && (
+              <Text style={styles.empty}>No matching stories found.</Text>
+            )}
+          </View>
         ) : (
-          <Text style={styles.empty}>{feedStatus}</Text>
-        )}
-
-        {stories.slice(1, 5).map(story => (
-          <StoryCard key={story.id} story={story} />
-        ))}
-
-        <SectionHeader
-          title="Breaking News"
-          hint={nigeriaStatus}
-          onPress={() => navigate("Breaking News")}
-        />
-
-        {nigeriaNews.slice(0, 5).map(article => (
-          <ExternalCard
-            key={article.id}
-            article={article}
-            nigeria
-          />
-        ))}
-
-        {!nigeriaNews.length && (
-          <Text style={styles.empty}>{nigeriaStatus}</Text>
-        )}
-
-        <SectionHeader
-          title="International News Headlines"
-          hint={internationalStatus}
-          onPress={() => navigate("International News")}
-        />
-
-        {internationalNews.slice(0, 5).map(article => (
-          <ExternalCard
-            key={article.id}
-            article={article}
-          />
-        ))}
-
-        {!internationalNews.length && (
-          <Text style={styles.empty}>{internationalStatus}</Text>
-        )}
-
-        <SectionHeader
-          title="Explore News Categories"
-          onPress={() => navigate("Explore")}
-        />
-
-        <View style={styles.categoryGrid}>
-          {CATEGORIES.filter(item => item !== "All").map(item => (
+          <View style={styles.content}>
             <TouchableOpacity
-              key={item}
-              style={styles.categoryButton}
-              onPress={() => {
-                setCategory(item);
-                navigate(item);
-              }}
+              style={styles.breakingBanner}
+              onPress={() => navigate("Breaking News")}
+              activeOpacity={0.9}
             >
-              <Text style={styles.categoryButtonText}>
-                {item}
+              <Text style={styles.breakingLabel}>BREAKING NEWS</Text>
+              <Text style={styles.breakingBannerText} numberOfLines={2}>
+                {nigeriaNews[0]?.title || "Follow the latest headlines from Nigeria and around the world."}
               </Text>
+              <Text style={styles.breakingTap}>VIEW HEADLINES →</Text>
+            </TouchableOpacity>
+
+            <SectionHeader
+              title="Latest News Headlines"
+              hint={feedStatus}
+              onPress={() => navigate("Latest News")}
+            />
+            {stories.slice(0, 5).map(story => (
+              <StoryCard key={story.id} story={story} />
+            ))}
+            {!stories.length && <Text style={styles.empty}>{feedStatus}</Text>}
+
+            <SectionHeader
+              title="Breaking News"
+              hint={nigeriaStatus}
+              onPress={() => navigate("Breaking News")}
+            />
+            {nigeriaNews.slice(0, 8).map(article => (
+              <TouchableOpacity
+                key={article.id}
+                style={styles.headlineRow}
+                activeOpacity={0.8}
+                onPress={() => openExternal(article.url)}
+              >
+                <View style={styles.headlineDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.headlineText}>{article.title}</Text>
+                  <Text style={styles.headlineMeta}>{article.source} · {article.date}</Text>
+                </View>
+                <Text style={styles.headlineArrow}>›</Text>
+              </TouchableOpacity>
+            ))}
+
+            <SectionHeader
+              title="International News"
+              hint={internationalStatus}
+              onPress={() => navigate("International News")}
+            />
+            {internationalNews.slice(0, 5).map(article => (
+              <TouchableOpacity
+                key={article.id}
+                style={styles.headlineRow}
+                activeOpacity={0.8}
+                onPress={() => openExternal(article.url)}
+              >
+                <View style={styles.headlineDot} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.headlineText}>{article.title}</Text>
+                  <Text style={styles.headlineMeta}>{article.source} · {article.date}</Text>
+                </View>
+                <Text style={styles.headlineArrow}>›</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    );
+  }
+
+  function renderLatest() {
+    return (
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
+      >
+        <View style={styles.content}>
+          <SectionHeader title="Latest News" hint={feedStatus} />
+          {stories.map(story => <StoryCard key={story.id} story={story} />)}
+          {!stories.length && <Text style={styles.empty}>{feedStatus}</Text>}
+        </View>
+      </ScrollView>
+    );
+  }
+
+  function renderBreaking() {
+    return (
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
+      >
+        <View style={styles.content}>
+          <SectionHeader title="Breaking News" hint={nigeriaStatus} />
+          {nigeriaNews.map(article => (
+            <TouchableOpacity
+              key={article.id}
+              style={styles.headlineRow}
+              activeOpacity={0.8}
+              onPress={() => openExternal(article.url)}
+            >
+              <View style={styles.headlineDot} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.headlineText}>{article.title}</Text>
+                <Text style={styles.headlineMeta}>{article.source} · {article.date}</Text>
+              </View>
+              <Text style={styles.headlineArrow}>›</Text>
             </TouchableOpacity>
           ))}
+          {!nigeriaNews.length && <Text style={styles.empty}>{nigeriaStatus}</Text>}
         </View>
-
-        <SectionHeader
-          title="Advertise With Us"
-          hint="Grow your brand with Real Fact Media"
-          onPress={() => navigate("Advertise With Us")}
-        />
-
-        {AD_PACKAGES.map(item => (
-          <View key={item.title} style={styles.adCard}>
-            <Text style={styles.adTitle}>{item.title}</Text>
-            <Text style={styles.adPrice}>{item.price}</Text>
-            <Text style={styles.adDescription}>
-              {item.description}
-            </Text>
-
-            <TouchableOpacity
-              style={styles.adButton}
-              onPress={() => sendAdvertisingEmail(item.title)}
-            >
-              <Text style={styles.adButtonText}>
-                ADVERTISE NOW
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-
-        <Text style={styles.contact}>
-          Advertising enquiries: {EMAIL}
-        </Text>
       </ScrollView>
     );
   }
 
-  // LATEST NEWS PAGE
-
-  function renderLatestNews() {
+  function renderInternational() {
     return (
       <ScrollView
-        contentContainerStyle={styles.page}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refreshAll}
-          />
-        }
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
       >
-        <Text style={styles.pageTitle}>
-          Latest News Headlines
-        </Text>
-
-        <Text style={styles.sectionHint}>
-          {feedStatus}
-        </Text>
-
-        {stories.map(story => (
-          <StoryCard key={story.id} story={story} />
-        ))}
-
-        {!stories.length && (
-          <Text style={styles.empty}>
-            No published stories are available.
-          </Text>
-        )}
+        <View style={styles.content}>
+          <SectionHeader title="International News" hint={internationalStatus} />
+          {internationalNews.map(article => (
+            <ExternalCard key={article.id} article={article} />
+          ))}
+          {!internationalNews.length && <Text style={styles.empty}>{internationalStatus}</Text>}
+        </View>
       </ScrollView>
     );
   }
-
-  // BREAKING NEWS PAGE
-
-  function renderBreakingNews() {
-    return (
-      <ScrollView
-        contentContainerStyle={styles.page}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refreshAll}
-          />
-        }
-      >
-        <Text style={styles.pageTitle}>Breaking News</Text>
-
-        <Text style={styles.sectionHint}>
-          {nigeriaStatus}
-        </Text>
-
-        {nigeriaNews.map(article => (
-          <ExternalCard
-            key={article.id}
-            article={article}
-            nigeria
-          />
-        ))}
-
-        {!nigeriaNews.length && (
-          <Text style={styles.empty}>
-            {nigeriaStatus}
-          </Text>
-        )}
-      </ScrollView>
-    );
-  }
-
-  // INTERNATIONAL NEWS PAGE
-
-  function renderInternationalNews() {
-    return (
-      <ScrollView
-        contentContainerStyle={styles.page}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={refreshAll}
-          />
-        }
-      >
-        <Text style={styles.pageTitle}>
-          International News Headlines
-        </Text>
-
-        <Text style={styles.sectionHint}>
-          {internationalStatus}
-        </Text>
-
-        {internationalNews.map(article => (
-          <ExternalCard
-            key={article.id}
-            article={article}
-          />
-        ))}
-
-        {!internationalNews.length && (
-          <Text style={styles.empty}>
-            {internationalStatus}
-          </Text>
-        )}
-      </ScrollView>
-    );
-  }
-
-  // CATEGORY PAGE
 
   function renderCategory(name) {
-    const matching = stories.filter(story =>
-      clean(story.category).toLowerCase() === name.toLowerCase()
-    );
+    const items = name === "Nigeria"
+      ? [...stories.filter(story => categoryMatches(story.category, "Nigeria")), ...nigeriaNews]
+      : name === "World"
+        ? [...stories.filter(story => categoryMatches(story.category, "World")), ...internationalNews]
+        : stories.filter(story => categoryMatches(story.category, name));
 
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>{name}</Text>
-
-        {matching.map(story => (
-          <StoryCard key={story.id} story={story} />
-        ))}
-
-        {!matching.length && (
-          <Text style={styles.empty}>
-            No {name.toLowerCase()} stories are available yet.
-          </Text>
-        )}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
+      >
+        <View style={styles.content}>
+          <SectionHeader title={name === "World" ? "World News" : name === "Nigeria" ? "Nigeria News" : name} />
+          {items.map((item, index) =>
+            item.url && !item.content ? (
+              <ExternalCard key={item.id || index} article={item} nigeria={name === "Nigeria"} />
+            ) : (
+              <StoryCard key={item.id || index} story={item} />
+            )
+          )}
+          {!items.length && <Text style={styles.empty}>No {name.toLowerCase()} news articles yet.</Text>}
+        </View>
       </ScrollView>
     );
   }
-
-  // EXPLORE PAGE
 
   function renderExplore() {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>Explore</Text>
-
-        <Text style={styles.sectionHint}>
-          Explore the latest reports and categories from Real Fact Media.
-        </Text>
-
-        <Text style={styles.fieldLabel}>Search stories</Text>
-
-        <TextInput
-          style={styles.input}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Enter a headline or keyword..."
-          placeholderTextColor={COLORS.muted}
-        />
-
-        <Text style={styles.fieldLabel}>Choose a category</Text>
-
-        <View style={styles.categoryGrid}>
-          {CATEGORIES.map(item => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.categoryButton,
-                category === item && styles.categoryActive
-              ]}
-              onPress={() => setCategory(item)}
-            >
-              <Text
-                style={[
-                  styles.categoryButtonText,
-                  category === item && styles.categoryActiveText
-                ]}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshAll} />}
+      >
+        <View style={styles.content}>
+          <Text style={styles.pageTitle}>Explore News</Text>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search headlines, topics and stories..."
+            placeholderTextColor={COLORS.muted}
+            style={styles.searchInput}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+            {CATEGORIES.map(item => (
+              <TouchableOpacity
+                key={item}
+                onPress={() => setCategory(item)}
+                style={[styles.categoryChip, category === item && styles.categoryChipActive]}
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text style={[styles.categoryChipText, category === item && styles.categoryChipTextActive]}>
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          {filteredStories.map(story => <StoryCard key={story.id} story={story} />)}
+          {!filteredStories.length && <Text style={styles.empty}>No matching articles found.</Text>}
         </View>
-
-        <SectionHeader
-          title="Search Results"
-          hint={`${filteredStories.length} stories found`}
-        />
-
-        {filteredStories.map(story => (
-          <StoryCard key={story.id} story={story} />
-        ))}
-
-        {!filteredStories.length && (
-          <Text style={styles.empty}>
-            No matching stories found.
-          </Text>
-        )}
       </ScrollView>
     );
   }
-
-  // SAVED STORIES PAGE
 
   function renderSaved() {
-    const savedStories = stories.filter(story =>
-      saved.includes(story.id)
-    );
-
+    const items = stories.filter(story => saved.includes(story.id));
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>Saved Stories</Text>
-
-        {savedStories.map(story => (
-          <StoryCard key={story.id} story={story} />
-        ))}
-
-        {!savedStories.length && (
-          <Text style={styles.empty}>
-            You have not saved any stories yet.
-          </Text>
-        )}
-      </ScrollView>
-    );
-  }
-  // ADVERTISE WITH US PAGE
-
-  function renderAdvertising() {
-    return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>Advertise With Us</Text>
-
-        <Text style={styles.sectionHint}>
-          Grow your brand with Real Fact Media.
-          Reach audiences through our digital news platform and radio.
-        </Text>
-
-        {AD_PACKAGES.map(item => (
-          <View key={item.title} style={styles.adCard}>
-            <Text style={styles.adTitle}>{item.title}</Text>
-
-            <Text style={styles.adPrice}>{item.price}</Text>
-
-            <Text style={styles.adDescription}>
-              {item.description}
-            </Text>
-
-            <TouchableOpacity
-              style={styles.adButton}
-              onPress={() => sendAdvertisingEmail(item.title)}
-            >
-              <Text style={styles.adButtonText}>
-                ADVERTISE NOW
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-
-        <View style={styles.mediaCard}>
-          <Text style={styles.mediaHeading}>
-            Let's grow your business together.
-          </Text>
-
-          <Text style={styles.mediaDescription}>
-            Contact our advertising team for availability,
-            campaign details and booking.
-          </Text>
-
-          <Text style={styles.contact}>{EMAIL}</Text>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          <Text style={styles.pageTitle}>Saved Stories</Text>
+          {items.map(story => <StoryCard key={story.id} story={story} />)}
+          {!items.length && <Text style={styles.empty}>You have not saved any stories yet.</Text>}
         </View>
       </ScrollView>
     );
   }
 
-  // RADIO, LIVE BROADCAST, PODCASTS AND OTHER MEDIA
-
-  function renderMediaSection(name) {
-    const descriptions = {
-      Radio: "Listen to Real Fact Radio for news, discussion and programmes.",
-      "Live Broadcast": "Visit Real Fact Media for live broadcasts and special coverage.",
-      Podcasts: "Explore conversations, interviews and insightful discussions.",
-      "Fashion Empire": "Discover fashion, style, trends and creative talents.",
-      Documentaries: "Explore documentaries and investigative visual reports.",
-      Movies: "Discover movie news, reviews and entertainment updates."
-    };
-
+  function renderAbout() {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>{name}</Text>
-
-        <View style={styles.mediaCard}>
-          <Text style={styles.mediaHeading}>{name}</Text>
-
-          <Text style={styles.mediaDescription}>
-            {descriptions[name] || "Explore more from Real Fact Media."}
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          <Text style={styles.pageTitle}>About Real Fact Media</Text>
+          <Text style={styles.aboutText}>
+            Real Fact Media is an independent news and media platform committed to
+            accurate reporting, public interest journalism and truth without compromise.
           </Text>
-
-          {name === "Radio" ? (
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => openExternal(RADIO_URL)}
-            >
-              <Text style={styles.primaryButtonText}>
-                LISTEN TO REAL FACT RADIO
-              </Text>
+          <Text style={styles.aboutHeading}>Our Mission</Text>
+          <Text style={styles.aboutText}>
+            To inform, educate and empower the public through credible journalism
+            covering Nigeria and the world.
+          </Text>
+          <Text style={styles.aboutHeading}>Contact</Text>
+          <Text style={styles.aboutText}>Email: {EMAIL}</Text>
+          <Text style={styles.aboutText}>Headquarters: Akure, Ondo State, Nigeria</Text>
+          <Text style={styles.aboutTagline}>TRUTH WITHOUT COMPROMISE</Text>
+        </View>
+      </ScrollView>
+    );
+  }
+  function renderArticle() {
+    if (!selected) return null;
+    return (
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          <TouchableOpacity onPress={() => setSelected(null)} style={styles.backButton}>
+            <Text style={styles.backText}>← BACK</Text>
+          </TouchableOpacity>
+          <Image source={{ uri: imageUrl(selected.image) }} style={styles.articleImage} />
+          <Text style={styles.category}>{clean(selected.category || "NEWS").toUpperCase()}</Text>
+          <Text style={styles.articleTitle}>{selected.title}</Text>
+          <Text style={styles.meta}>
+            {selected.author || selected.source || "REAL FACT MEDIA"} · {selected.date || "Latest"}
+          </Text>
+          {!!selected.summary && <Text style={styles.articleSummary}>{selected.summary}</Text>}
+          <Text style={styles.articleBody}>
+            {selected.content || selected.summary || "The full article is not available in this feed. Please open the original publisher's report."}
+          </Text>
+          {!!selected.url && (
+            <TouchableOpacity style={styles.primaryButton} onPress={() => openExternal(selected.url)}>
+              <Text style={styles.primaryButtonText}>READ ORIGINAL REPORT →</Text>
             </TouchableOpacity>
-          ) : name === "Live Broadcast" ? (
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => openExternal(WEBSITE)}
-            >
-              <Text style={styles.primaryButtonText}>
-                VISIT REAL FACT MEDIA
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <Text style={styles.empty}>
-              New {name.toLowerCase()} content will appear here
-              when available.
+          )}
+          <TouchableOpacity
+            style={styles.saveButton}
+            onPress={() => toggleSaved(selected.id)}
+          >
+            <Text style={styles.saveButtonText}>
+              {saved.includes(selected.id) ? "REMOVE FROM SAVED" : "SAVE THIS STORY"}
             </Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    );
+  }
+
+  function renderAdmin() {
+    return (
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
+          <Text style={styles.pageTitle}>Newsroom Administration</Text>
+          {!adminAuthorized ? (
+            <View style={styles.adminPanel}>
+              <Text style={styles.adminHeading}>Administrator Login</Text>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="Administrator email"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                style={styles.searchInput}
+              />
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password"
+                secureTextEntry
+                style={styles.searchInput}
+              />
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={adminLogin}
+                disabled={adminLoading}
+              >
+                {adminLoading
+                  ? <ActivityIndicator color={COLORS.white} />
+                  : <Text style={styles.primaryButtonText}>SIGN IN</Text>}
+              </TouchableOpacity>
+              <Text style={styles.statusText}>{adminMessage}</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.adminTop}>
+                <Text style={styles.adminHeading}>Pending Submissions ({pendingArticles.length})</Text>
+                <TouchableOpacity onPress={adminLogout}>
+                  <Text style={styles.logoutText}>SIGN OUT</Text>
+                </TouchableOpacity>
+              </View>
+              {pendingArticles.map(article => (
+                <View key={String(article.id)} style={styles.pendingCard}>
+                  <Text style={styles.category}>{clean(article.category).toUpperCase()}</Text>
+                  <Text style={styles.cardTitle}>{article.title}</Text>
+                  {!!article.summary && <Text style={styles.summary}>{article.summary}</Text>}
+                  <Text style={styles.meta}>Submitted by: {article.author_name || article.author_email || "Journalist"}</Text>
+                  <TextInput
+                    value={reviewNotes[String(article.id)] || ""}
+                    onChangeText={value => setReviewNotes(previous => ({
+                      ...previous, [String(article.id)]: value
+                    }))}
+                    placeholder="Optional review note"
+                    style={styles.searchInput}
+                  />
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      style={[styles.primaryButton, { flex: 1 }]}
+                      disabled={reviewingId === String(article.id)}
+                      onPress={() => reviewArticle(article, "approve")}
+                    >
+                      <Text style={styles.primaryButtonText}>APPROVE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.rejectButton, { flex: 1 }]}
+                      disabled={reviewingId === String(article.id)}
+                      onPress={() => reviewArticle(article, "reject")}
+                    >
+                      <Text style={styles.rejectButtonText}>REJECT</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+              {!pendingArticles.length && <Text style={styles.empty}>No pending submissions.</Text>}
+              <TouchableOpacity style={styles.refreshButton} onPress={loadPendingArticles}>
+                <Text style={styles.refreshText}>REFRESH SUBMISSIONS</Text>
+              </TouchableOpacity>
+            </>
           )}
         </View>
       </ScrollView>
     );
   }
 
-  // ABOUT PAGE
-
-  function renderAbout() {
+  function renderRadio() {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <Text style={styles.pageTitle}>About Real Fact Media</Text>
-
-        <View style={styles.mediaCard}>
-          <Text style={styles.brandName}>REAL FACT MEDIA</Text>
-
-          <Text style={styles.tagline}>
-            TRUTH WITHOUT COMPROMISE
-          </Text>
-
-          <Text style={styles.articleBody}>
-            Real Fact Media is a Nigerian digital news and media
-            platform covering Nigeria and the world.
-
-            {"\n\n"}
-            Our coverage includes politics, business, world news,
-            entertainment, sports and investigative journalism.
-
-            {"\n\n"}
-            We are committed to responsible journalism,
-            public-interest reporting and presenting facts
-            without compromise.
-          </Text>
-
-          <Text style={styles.fieldLabel}>Founder and CEO</Text>
-
-          <Text style={styles.aboutValue}>
-            Akinyemi Ibikunle Oluwalopeye
-          </Text>
-
-          <Text style={styles.fieldLabel}>Headquarters</Text>
-
-          <Text style={styles.aboutValue}>
-            Akure, Ondo State, Nigeria
-          </Text>
-
-          <Text style={styles.fieldLabel}>Contact</Text>
-
-          <Text style={styles.aboutValue}>{EMAIL}</Text>
-
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => openExternal(WEBSITE)}
-          >
-            <Text style={styles.primaryButtonText}>
-              VISIT OUR WEBSITE
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+      <View style={styles.content}>
+        <Text style={styles.pageTitle}>Real Fact Radio</Text>
+        <Text style={styles.aboutText}>Listen to Real Fact Radio live.</Text>
+        <TouchableOpacity style={styles.primaryButton} onPress={() => openExternal(RADIO_URL)}>
+          <Text style={styles.primaryButtonText}>LISTEN LIVE ▶</Text>
+        </TouchableOpacity>
+      </View>
     );
   }
 
-  // ADMINISTRATOR LOGIN
-
-  function renderAdmin() {
-    if (!adminAuthorized) {
-      return (
-        <ScrollView
-          contentContainerStyle={styles.page}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.pageTitle}>
-            Administrator Login
-          </Text>
-
-          <View style={styles.loginCard}>
-            <Text style={styles.loginTitle}>
-              REAL FACT MEDIA NEWSROOM
-            </Text>
-
-            <Text style={styles.loginDescription}>
-              Sign in with your registered administrator account
-              to review journalist submissions.
-            </Text>
-
-            <Text style={styles.fieldLabel}>
-              Administrator email
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Enter administrator email"
-              placeholderTextColor={COLORS.muted}
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-
-            <Text style={styles.fieldLabel}>Password</Text>
-
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Enter password"
-              placeholderTextColor={COLORS.muted}
-              secureTextEntry
-            />
-
-            <TouchableOpacity
-              style={[
-                styles.primaryButton,
-                adminLoading && styles.disabledButton
-              ]}
-              disabled={adminLoading}
-              onPress={adminLogin}
-            >
-              {adminLoading ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  SIGN IN
-                </Text>
-              )}
-            </TouchableOpacity>
-
-            <Text style={styles.statusMessage}>
-              {adminMessage}
-            </Text>
-          </View>
-        </ScrollView>
-      );
-    }
-
-    // ADMINISTRATOR DASHBOARD
-
+  function renderAdvertising() {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.adminHeadingRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.pageTitle}>
-              Newsroom Dashboard
-            </Text>
-
-            <Text style={styles.sectionHint}>
-              {adminMessage}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.logoutButton}
-            onPress={adminLogout}
-          >
-            <Text style={styles.logoutText}>SIGN OUT</Text>
-          </TouchableOpacity>
-        </View>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={loadPendingArticles}
-        >
-          <Text style={styles.secondaryButtonText}>
-            REFRESH SUBMISSIONS
-          </Text>
-        </TouchableOpacity>
-
-        {pendingArticles.map(article => (
-          <View
-            key={String(article.id)}
-            style={styles.pendingCard}
-          >
-            {!!(article.image_url || article.image) && (
-              <Image
-                source={{
-                  uri: validImage(
-                    article.image_url || article.image
-                  )
-                }}
-                style={styles.cardImage}
-              />
-            )}
-
-            <View style={styles.cardContent}>
-              <Text style={styles.category}>
-                PENDING REVIEW
-              </Text>
-
-              <Text style={styles.cardTitle}>
-                {article.title || "Untitled submission"}
-              </Text>
-
-              {!!(article.summary || article.excerpt) && (
-                <Text style={styles.summary}>
-                  {article.summary || article.excerpt}
-                </Text>
-              )}
-
-              {!!article.content && (
-                <Text
-                  style={styles.articlePreview}
-                  numberOfLines={6}
-                >
-                  {article.content}
-                </Text>
-              )}
-
-              <Text style={styles.meta}>
-                {article.author_name ||
-                  article.author_email ||
-                  "Journalist submission"}
-              </Text>
-
-              <TextInput
-                style={[styles.input, styles.notesInput]}
-                value={reviewNotes[String(article.id)] || ""}
-                onChangeText={value =>
-                  setReviewNotes(previous => ({
-                    ...previous,
-                    [String(article.id)]: value
-                  }))
-                }
-                placeholder="Optional review notes"
-                placeholderTextColor={COLORS.muted}
-                multiline
-              />
-
-              <View style={styles.reviewButtons}>
-                <TouchableOpacity
-                  style={[
-                    styles.approveButton,
-                    reviewingId === String(article.id) &&
-                      styles.disabledButton
-                  ]}
-                  disabled={reviewingId === String(article.id)}
-                  onPress={() => reviewArticle(article, "approve")}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {reviewingId === String(article.id)
-                      ? "PLEASE WAIT..."
-                      : "APPROVE"}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.rejectButton,
-                    reviewingId === String(article.id) &&
-                      styles.disabledButton
-                  ]}
-                  disabled={reviewingId === String(article.id)}
-                  onPress={() => reviewArticle(article, "reject")}
-                >
-                  <Text style={styles.primaryButtonText}>
-                    REJECT
-                  </Text>
-                </TouchableOpacity>
-              </View>
+      <ScrollView>
+        <View style={styles.content}>
+          <Text style={styles.pageTitle}>Advertise With Us</Text>
+          <Text style={styles.aboutText}>Grow your brand with Real Fact Media.</Text>
+          {AD_PACKAGES.map(item => (
+            <View key={item.title} style={styles.pendingCard}>
+              <Text style={styles.cardTitle}>{item.title}</Text>
+              <Text style={styles.price}>{item.price}</Text>
+              <Text style={styles.summary}>{item.description}</Text>
+              <TouchableOpacity style={styles.primaryButton} onPress={() => sendAdvertisingEmail(item.title)}>
+                <Text style={styles.primaryButtonText}>ENQUIRE NOW</Text>
+              </TouchableOpacity>
             </View>
-          </View>
-        ))}
-
-        {!pendingArticles.length && (
-          <Text style={styles.empty}>
-            There are currently no pending submissions.
-          </Text>
-        )}
+          ))}
+        </View>
       </ScrollView>
     );
   }
 
-  // FULL ARTICLE VIEW
-
-  function renderArticle() {
-    if (!selected) return null;
-
-    const isSaved = saved.includes(selected.id);
-
+  function renderOtherSection(name) {
     return (
-      <ScrollView contentContainerStyle={styles.page}>
-        <TouchableOpacity
-          onPress={() => setSelected(null)}
-          style={styles.backButton}
-        >
-          <Text style={styles.backText}>
-            ← BACK TO NEWS
-          </Text>
-        </TouchableOpacity>
-
-        <Image
-          source={{ uri: validImage(selected.image) }}
-          style={styles.articleImage}
-          resizeMode="cover"
-        />
-
-        <Text style={styles.category}>
-          {clean(selected.category).toUpperCase()}
+      <View style={styles.content}>
+        <Text style={styles.pageTitle}>{name}</Text>
+        <Text style={styles.empty}>
+          {name} content will appear here when it is published.
         </Text>
-
-        <Text style={styles.articleTitle}>
-          {selected.title}
-        </Text>
-
-        <Text style={styles.meta}>
-          {selected.author || selected.source || "REAL FACT MEDIA"}
-          {" · "}
-          {selected.date}
-        </Text>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={() => toggleSaved(selected.id)}
-        >
-          <Text style={styles.secondaryButtonText}>
-            {isSaved
-              ? "REMOVE FROM SAVED STORIES"
-              : "SAVE THIS STORY"}
-          </Text>
-        </TouchableOpacity>
-
-        {!!selected.summary && (
-          <Text style={styles.articleSummary}>
-            {selected.summary}
-          </Text>
-        )}
-
-        {!!selected.content && (
-          <Text style={styles.articleBody}>
-            {selected.content}
-          </Text>
-        )}
-
-        {!!selected.url && (
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => openExternal(selected.url)}
-          >
-            <Text style={styles.primaryButtonText}>
-              READ ORIGINAL REPORT
-            </Text>
+        {name === "Live Broadcast" && (
+          <TouchableOpacity style={styles.primaryButton} onPress={() => openExternal(RADIO_URL)}>
+            <Text style={styles.primaryButtonText}>OPEN LIVE RADIO</Text>
           </TouchableOpacity>
         )}
-      </ScrollView>
+      </View>
     );
   }
-  // MAIN SCREEN CONTENT
 
-  function renderContent() {
+  function renderCurrentSection() {
     if (selected) return renderArticle();
-
     if (section === "Home") return renderHome();
-    if (section === "Latest News") return renderLatestNews();
-    if (section === "Breaking News") return renderBreakingNews();
-    if (section === "International News") return renderInternationalNews();
+    if (section === "Latest News") return renderLatest();
+    if (section === "Breaking News") return renderBreaking();
+    if (section === "International News") return renderInternational();
+    if (section === "Nigeria" || section === "World" || section === "Business" ||
+        section === "Politics" || section === "Entertainment" || section === "Sports" ||
+        section === "Investigations" || section === "Opinion") {
+      return renderCategory(section);
+    }
+    if (section === "Admin") return renderAdmin();
+    if (section === "Radio") return renderRadio();
+    if (section === "Advertise With Us") return renderAdvertising();
     if (section === "Explore") return renderExplore();
     if (section === "Saved") return renderSaved();
     if (section === "About") return renderAbout();
-    if (section === "Advertise With Us") return renderAdvertising();
-    if (section === "Admin") return renderAdmin();
-
-    if (
-      [
-        "Radio",
-        "Live Broadcast",
-        "Podcasts",
-        "Fashion Empire",
-        "Documentaries",
-        "Movies"
-      ].includes(section)
-    ) {
-      return renderMediaSection(section);
-    }
-
-    if (CATEGORIES.includes(section)) {
-      return renderCategory(section);
-    }
-
-    return renderHome();
+    return renderOtherSection(section);
   }
 
-  // APPLICATION LAYOUT
+  const mainTabs = ["Home", "Explore", "Saved", "About"];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar
-        backgroundColor={COLORS.navy}
-        barStyle="light-content"
-      />
-
+    <SafeAreaView style={styles.safe}>
+      <StatusBar backgroundColor={COLORS.navy} barStyle="light-content" />
       <View style={styles.header}>
-        <View style={styles.headerBrand}>
-          <Text style={styles.headerTitle}>REAL FACT MEDIA</Text>
-          <Text style={styles.headerTagline}>
-            TRUTH WITHOUT COMPROMISE
-          </Text>
+        <View>
+          <Text style={styles.brand}>REAL FACT MEDIA</Text>
+          <Text style={styles.tagline}>TRUTH WITHOUT COMPROMISE</Text>
         </View>
-
-        <TouchableOpacity
-          style={styles.headerRefresh}
-          onPress={refreshAll}
-        >
-          <Text style={styles.headerRefreshText}>↻</Text>
+        <TouchableOpacity onPress={() => navigate("Admin")} style={styles.adminIcon}>
+          <Text style={styles.adminIconText}>ADMIN</Text>
         </TouchableOpacity>
       </View>
 
-      {/* MAIN SECTION NAVIGATION */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.navigation}
+        contentContainerStyle={styles.navigationContent}
+      >
+        {SECTIONS.map(item => (
+          <TouchableOpacity
+            key={item}
+            onPress={() => navigate(item)}
+            style={[styles.navItem, section === item && styles.navItemActive]}
+          >
+            <Text style={[styles.navText, section === item && styles.navTextActive]}>{item}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
-      <View style={styles.navigationContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.navigationContent}
-        >
-          {SECTIONS.map(item => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.navigationItem,
-                section === item && styles.navigationItemActive
-              ]}
-              onPress={() => navigate(item)}
-            >
-              <Text
-                style={[
-                  styles.navigationText,
-                  section === item && styles.navigationTextActive
-                ]}
-              >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+      <View style={styles.main}>{renderCurrentSection()}</View>
 
-      {/* SELECTED PAGE */}
-
-      <View style={styles.mainContent}>
-        {renderContent()}
-      </View>
-
-      {/* BOTTOM APP TABS */}
-
-      {!selected && (
-        <View style={styles.bottomNavigation}>
-          {[
-            { name: "Home", symbol: "⌂" },
-            { name: "Explore", symbol: "⌕" },
-            { name: "Saved", symbol: "♡" },
-            { name: "About", symbol: "ⓘ" }
-          ].map(item => (
-            <TouchableOpacity
-              key={item.name}
-              style={styles.bottomTab}
-              onPress={() => navigate(item.name)}
-            >
-              <Text
-                style={[
-                  styles.bottomSymbol,
-                  tab === item.name && styles.bottomActive
-                ]}
-              >
-                {item.symbol}
-              </Text>
-
-              <Text
-                style={[
-                  styles.bottomLabel,
-                  tab === item.name && styles.bottomActive
-                ]}
-              >
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          © 2027 REAL FACT MEDIA · TRUTH WITHOUT COMPROMISE
-        </Text>
+      <View style={styles.bottomTabs}>
+        {mainTabs.map(item => (
+          <TouchableOpacity
+            key={item}
+            style={styles.bottomTab}
+            onPress={() => navigate(item)}
+          >
+            <Text style={[
+              styles.bottomTabText,
+              tab === item && styles.bottomTabTextActive
+            ]}>{item}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
     </SafeAreaView>
   );
 }
 
-// ==================================================
-// COMPLETE APPLICATION STYLES
-// ==================================================
-
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.background
-  },
-
+  safe: { flex: 1, backgroundColor: COLORS.bg },
   header: {
-    backgroundColor: COLORS.navy,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between"
+    backgroundColor: COLORS.navy, paddingHorizontal: 16,
+    paddingVertical: 13, flexDirection: "row",
+    justifyContent: "space-between", alignItems: "center"
   },
-
-  headerBrand: {
-    flex: 1
+  brand: { color: COLORS.white, fontSize: 19, fontWeight: "900", letterSpacing: 0.5 },
+  tagline: { color: COLORS.yellow, fontSize: 9, fontWeight: "700", marginTop: 3 },
+  adminIcon: { borderWidth: 1, borderColor: COLORS.yellow, borderRadius: 5, padding: 8 },
+  adminIconText: { color: COLORS.yellow, fontSize: 10, fontWeight: "800" },
+  navigation: { maxHeight: 45, backgroundColor: COLORS.white },
+  navigationContent: { alignItems: "center", paddingHorizontal: 8 },
+  navItem: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: "transparent" },
+  navItemActive: { borderBottomColor: COLORS.red },
+  navText: { color: COLORS.ink, fontSize: 12, fontWeight: "600" },
+  navTextActive: { color: COLORS.red, fontWeight: "900" },
+  main: { flex: 1 },
+  content: { padding: 14, paddingBottom: 28 },
+  homeSearch: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: COLORS.white, margin: 12,
+    borderRadius: 9, paddingHorizontal: 10
   },
-
-  headerTitle: {
-    color: COLORS.white,
-    fontSize: 19,
-    fontWeight: "900",
-    letterSpacing: 0.7
-  },
-
-  headerTagline: {
-    color: COLORS.yellow,
-    fontSize: 9,
-    fontWeight: "700",
-    marginTop: 3,
-    letterSpacing: 1
-  },
-
-  headerRefresh: {
-    width: 38,
-    height: 38,
-    borderRadius: 20,
-    backgroundColor: "#263B5D",
-    alignItems: "center",
-    justifyContent: "center"
-  },
-
-  headerRefreshText: {
-    color: COLORS.white,
-    fontSize: 27,
-    fontWeight: "700"
-  },
-
-  navigationContainer: {
-    backgroundColor: COLORS.white,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border
-  },
-
-  navigationContent: {
-    paddingHorizontal: 8,
-    paddingVertical: 9
-  },
-
-  navigationItem: {
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    marginHorizontal: 3,
-    borderRadius: 6,
-    backgroundColor: COLORS.background
-  },
-
-  navigationItemActive: {
-    backgroundColor: COLORS.red
-  },
-
-  navigationText: {
-    color: COLORS.text,
-    fontSize: 12,
-    fontWeight: "700"
-  },
-
-  navigationTextActive: {
-    color: COLORS.white
-  },
-
-  mainContent: {
-    flex: 1
-  },
-
-  page: {
-    padding: 15,
-    paddingBottom: 30
-  },
-
-  welcomeBanner: {
-    backgroundColor: COLORS.navy,
-    padding: 22,
-    borderRadius: 12,
-    marginBottom: 16
-  },
-
-  brandName: {
-    color: COLORS.white,
-    fontSize: 23,
-    fontWeight: "900",
-    letterSpacing: 0.8
-  },
-
-  tagline: {
-    color: COLORS.yellow,
-    fontSize: 11,
-    fontWeight: "800",
-    marginTop: 6,
-    letterSpacing: 1
-  },
-
-  welcomeText: {
-    color: COLORS.white,
-    fontSize: 13,
-    marginTop: 12
-  },
-
-  searchBox: {
-    backgroundColor: COLORS.white,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 20,
-    paddingHorizontal: 12
-  },
-
   searchInput: {
-    height: 45,
-    color: COLORS.text,
-    fontSize: 14
+    backgroundColor: COLORS.white, borderWidth: 1, borderColor: COLORS.line,
+    borderRadius: 8, paddingHorizontal: 12, paddingVertical: 11,
+    color: COLORS.ink, fontSize: 14, marginBottom: 10
   },
-
+  clearSearch: { color: COLORS.red, fontSize: 10, fontWeight: "800", padding: 8 },
+  breakingBanner: { backgroundColor: COLORS.red, padding: 16, borderRadius: 9, marginBottom: 18 },
+  breakingLabel: { color: COLORS.yellow, fontSize: 11, fontWeight: "900", marginBottom: 7 },
+  breakingBannerText: { color: COLORS.white, fontSize: 16, fontWeight: "800", lineHeight: 23 },
+  breakingTap: { color: COLORS.white, fontSize: 10, fontWeight: "900", marginTop: 10 },
   sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 15,
-    marginBottom: 10
+    flexDirection: "row", alignItems: "center",
+    justifyContent: "space-between", marginTop: 15, marginBottom: 10
   },
-
-  sectionTitle: {
-    color: COLORS.navy,
-    fontSize: 19,
-    fontWeight: "900"
-  },
-
-  sectionHint: {
-    color: COLORS.muted,
-    fontSize: 11,
-    marginTop: 4
-  },
-
-  viewAll: {
-    color: COLORS.red,
-    fontSize: 11,
-    fontWeight: "900",
-    marginLeft: 8
-  },
-
+  sectionTitle: { color: COLORS.navy, fontSize: 18, fontWeight: "900" },
+  sectionHint: { color: COLORS.muted, fontSize: 11, marginTop: 3 },
+  viewAll: { color: COLORS.red, fontSize: 10, fontWeight: "900" },
   card: {
-    backgroundColor: COLORS.white,
-    borderRadius: 10,
-    overflow: "hidden",
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border
+    backgroundColor: COLORS.white, borderRadius: 9,
+    overflow: "hidden", marginBottom: 13,
+    borderWidth: 1, borderColor: COLORS.line
   },
-
-  featuredCard: {
-    borderColor: COLORS.red,
-    borderWidth: 1
+  featuredCard: { marginBottom: 18 },
+  cardImage: { width: "100%", height: 175, backgroundColor: COLORS.line },
+  featuredImage: { width: "100%", height: 220, backgroundColor: COLORS.line },
+  cardContent: { padding: 12 },
+  category: { color: COLORS.red, fontSize: 10, fontWeight: "900", marginBottom: 6 },
+  cardTitle: { color: COLORS.ink, fontSize: 16, fontWeight: "800", lineHeight: 22 },
+  featuredTitle: { fontSize: 20, lineHeight: 27 },
+  summary: { color: COLORS.muted, fontSize: 13, lineHeight: 20, marginTop: 7 },
+  meta: { color: COLORS.muted, fontSize: 10, marginTop: 9 },
+  openLink: { color: COLORS.red, fontWeight: "900", fontSize: 10, marginTop: 10 },
+  headlineRow: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: COLORS.white, padding: 13,
+    borderRadius: 7, marginBottom: 7,
+    borderWidth: 1, borderColor: COLORS.line
   },
-
-  cardImage: {
-    width: "100%",
-    height: 185,
-    backgroundColor: "#DDE2E9",
-    resizeMode: "cover"
+  headlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.red, marginRight: 10 },
+  headlineText: { color: COLORS.ink, fontSize: 13, fontWeight: "700", lineHeight: 19 },
+  headlineMeta: { color: COLORS.muted, fontSize: 10, marginTop: 5 },
+  headlineArrow: { color: COLORS.red, fontSize: 23, marginLeft: 8 },
+  empty: { color: COLORS.muted, fontSize: 13, textAlign: "center", padding: 25, lineHeight: 20 },
+  pageTitle: { color: COLORS.navy, fontSize: 23, fontWeight: "900", marginBottom: 15 },
+  categoryScroll: { marginBottom: 12, maxHeight: 44 },
+  categoryChip: {
+    borderWidth: 1, borderColor: COLORS.line, borderRadius: 20,
+    paddingHorizontal: 14, paddingVertical: 9, marginRight: 7,
+    backgroundColor: COLORS.white
   },
-
-  featuredImage: {
-    width: "100%",
-    height: 220,
-    backgroundColor: "#DDE2E9",
-    resizeMode: "cover"
-  },
-
-  cardContent: {
-    padding: 13
-  },
-
-  category: {
-    color: COLORS.red,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 0.7,
-    marginBottom: 7
-  },
-
-  cardTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 23
-  },
-
-  featuredTitle: {
-    fontSize: 20,
-    lineHeight: 28
-  },
-
-  summary: {
-    color: "#515D70",
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 8
-  },
-
-  meta: {
-    color: COLORS.muted,
-    fontSize: 10,
-    marginTop: 10
-  },
-
-  openLink: {
-    color: COLORS.red,
-    fontSize: 11,
-    fontWeight: "900",
-    marginTop: 10
-  },
-
-  empty: {
-    color: COLORS.muted,
-    fontSize: 13,
-    lineHeight: 21,
-    paddingVertical: 17,
-    textAlign: "center"
-  },
-
-  pageTitle: {
-    color: COLORS.navy,
-    fontSize: 23,
-    fontWeight: "900",
-    marginBottom: 10
-  },
-
-  categoryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginVertical: 8
-  },
-
-  categoryButton: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 7,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    marginRight: 7,
-    marginBottom: 8
-  },
-
-  categoryButtonText: {
-    color: COLORS.navy,
-    fontSize: 12,
-    fontWeight: "700"
-  },
-
-  categoryActive: {
-    backgroundColor: COLORS.navy,
-    borderColor: COLORS.navy
-  },
-
-  categoryActiveText: {
-    color: COLORS.white
-  },
-
-  adCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 17,
-    marginBottom: 13
-  },
-
-  adTitle: {
-    color: COLORS.navy,
-    fontSize: 17,
-    fontWeight: "900"
-  },
-
-  adPrice: {
-    color: COLORS.red,
-    fontSize: 22,
-    fontWeight: "900",
-    marginTop: 9
-  },
-
-  adDescription: {
-    color: COLORS.muted,
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 8
-  },
-
-  adButton: {
-    backgroundColor: COLORS.red,
-    padding: 13,
-    alignItems: "center",
-    borderRadius: 7,
-    marginTop: 14
-  },
-
-  adButtonText: {
-    color: COLORS.white,
-    fontWeight: "900",
-    fontSize: 12
-  },
-
-  contact: {
-    color: COLORS.navy,
-    fontSize: 12,
-    fontWeight: "700",
-    textAlign: "center",
-    marginVertical: 15
-  },
-
-  mediaCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 20,
-    marginTop: 12
-  },
-
-  mediaHeading: {
-    color: COLORS.navy,
-    fontSize: 19,
-    fontWeight: "900",
-    marginBottom: 10
-  },
-
-  mediaDescription: {
-    color: COLORS.muted,
-    fontSize: 14,
-    lineHeight: 22,
-    marginBottom: 15
-  },
-
+  categoryChipActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
+  categoryChipText: { color: COLORS.ink, fontSize: 11, fontWeight: "700" },
+  categoryChipTextActive: { color: COLORS.white },
+  articleImage: { width: "100%", height: 230, borderRadius: 9, marginBottom: 15 },
+  articleTitle: { color: COLORS.navy, fontSize: 23, fontWeight: "900", lineHeight: 31, marginBottom: 8 },
+  articleSummary: { color: COLORS.ink, fontSize: 15, fontWeight: "700", lineHeight: 23, marginTop: 15 },
+  articleBody: { color: COLORS.ink, fontSize: 15, lineHeight: 25, marginTop: 15 },
+  backButton: { marginBottom: 14 },
+  backText: { color: COLORS.red, fontWeight: "900", fontSize: 12 },
   primaryButton: {
-    backgroundColor: COLORS.red,
-    padding: 15,
-    alignItems: "center",
-    borderRadius: 7,
-    marginTop: 12
+    backgroundColor: COLORS.red, padding: 13,
+    borderRadius: 7, alignItems: "center", marginTop: 12
   },
-
-  primaryButtonText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: "900"
+  primaryButtonText: { color: COLORS.white, fontSize: 12, fontWeight: "900" },
+  saveButton: {
+    backgroundColor: COLORS.navy, padding: 13,
+    borderRadius: 7, alignItems: "center", marginTop: 10
   },
-
-  secondaryButton: {
-    backgroundColor: COLORS.navy,
-    padding: 13,
-    alignItems: "center",
-    borderRadius: 7,
-    marginVertical: 12
-  },
-
-  secondaryButtonText: {
-    color: COLORS.white,
-    fontSize: 11,
-    fontWeight: "900"
-  },
-
-  disabledButton: {
-    opacity: 0.5
-  },
-
-  loginCard: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 11,
-    padding: 18,
-    marginTop: 10
-  },
-
-  loginTitle: {
-    color: COLORS.navy,
-    fontSize: 18,
-    fontWeight: "900",
-    marginBottom: 10
-  },
-
-  loginDescription: {
-    color: COLORS.muted,
-    fontSize: 13,
-    lineHeight: 20,
-    marginBottom: 15
-  },
-
-  fieldLabel: {
-    color: COLORS.navy,
-    fontSize: 12,
-    fontWeight: "800",
-    marginTop: 12,
-    marginBottom: 7
-  },
-
-  input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    color: COLORS.text,
-    fontSize: 14
-  },
-
-  statusMessage: {
-    color: COLORS.muted,
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 15
-  },
-
-  adminHeadingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12
-  },
-
-  logoutButton: {
-    backgroundColor: COLORS.navy,
-    padding: 10,
-    borderRadius: 6,
-    marginLeft: 8
-  },
-
-  logoutText: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontWeight: "900"
-  },
-
+  saveButtonText: { color: COLORS.white, fontWeight: "900", fontSize: 11 },
+  aboutText: { color: COLORS.ink, fontSize: 14, lineHeight: 23, marginBottom: 12 },
+  aboutHeading: { color: COLORS.navy, fontSize: 17, fontWeight: "900", marginTop: 15, marginBottom: 7 },
+  aboutTagline: { color: COLORS.red, fontSize: 13, fontWeight: "900", marginTop: 20 },
+  adminPanel: { backgroundColor: COLORS.white, borderRadius: 9, padding: 14 },
+  adminHeading: { color: COLORS.navy, fontSize: 17, fontWeight: "900", marginBottom: 13 },
+  statusText: { color: COLORS.muted, fontSize: 12, marginTop: 12, lineHeight: 18 },
+  adminTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  logoutText: { color: COLORS.red, fontSize: 11, fontWeight: "900" },
   pendingCard: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    overflow: "hidden",
-    marginTop: 13
+    backgroundColor: COLORS.white, borderRadius: 9,
+    padding: 13, marginBottom: 12,
+    borderWidth: 1, borderColor: COLORS.line
   },
-
-  articlePreview: {
-    color: COLORS.text,
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 10
+  actionRow: { flexDirection: "row", gap: 9, alignItems: "center" },
+  rejectButton: { backgroundColor: COLORS.navy, padding: 13, borderRadius: 7, alignItems: "center", marginTop: 12 },
+  rejectButtonText: { color: COLORS.white, fontSize: 12, fontWeight: "900" },
+  refreshButton: { padding: 13, alignItems: "center", marginTop: 10 },
+  refreshText: { color: COLORS.red, fontSize: 11, fontWeight: "900" },
+  price: { color: COLORS.red, fontSize: 19, fontWeight: "900", marginTop: 7 },
+  bottomTabs: {
+    flexDirection: "row", backgroundColor: COLORS.white,
+    borderTopWidth: 1, borderTopColor: COLORS.line,
+    paddingVertical: 10
   },
-
-  notesInput: {
-    minHeight: 65,
-    textAlignVertical: "top",
-    marginTop: 13
-  },
-
-  reviewButtons: {
-    flexDirection: "row",
-    marginTop: 12
-  },
-
-  approveButton: {
-    flex: 1,
-    backgroundColor: COLORS.green,
-    padding: 13,
-    borderRadius: 6,
-    alignItems: "center",
-    marginRight: 6
-  },
-
-  rejectButton: {
-    flex: 1,
-    backgroundColor: COLORS.red,
-    padding: 13,
-    borderRadius: 6,
-    alignItems: "center",
-    marginLeft: 6
-  },
-
-  articleImage: {
-    width: "100%",
-    height: 245,
-    borderRadius: 10,
-    backgroundColor: "#DDE2E9",
-    marginBottom: 17
-  },
-
-  articleTitle: {
-    color: COLORS.navy,
-    fontSize: 25,
-    fontWeight: "900",
-    lineHeight: 33,
-    marginBottom: 10
-  },
-
-  articleSummary: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: "700",
-    lineHeight: 25,
-    marginTop: 16
-  },
-
-  articleBody: {
-    color: COLORS.text,
-    fontSize: 15,
-    lineHeight: 26,
-    marginTop: 15
-  },
-
-  backButton: {
-    paddingVertical: 12
-  },
-
-  backText: {
-    color: COLORS.red,
-    fontSize: 12,
-    fontWeight: "900"
-  },
-
-  aboutValue: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: "700",
-    marginTop: 5
-  },
-
-  bottomNavigation: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    backgroundColor: COLORS.white,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingVertical: 8
-  },
-
-  bottomTab: {
-    alignItems: "center",
-    flex: 1
-  },
-
-  bottomSymbol: {
-    color: COLORS.muted,
-    fontSize: 23,
-    fontWeight: "700"
-  },
-
-  bottomLabel: {
-    color: COLORS.muted,
-    fontSize: 10,
-    marginTop: 3,
-    fontWeight: "700"
-  },
-
-  bottomActive: {
-    color: COLORS.red
-  },
-
-  footer: {
-    backgroundColor: COLORS.navy,
-    paddingVertical: 7,
-    paddingHorizontal: 5,
-    alignItems: "center"
-  },
-
-  footerText: {
-    color: COLORS.white,
-    fontSize: 8,
-    fontWeight: "700",
-    textAlign: "center"
-  }
+  bottomTab: { flex: 1, alignItems: "center", paddingVertical: 5 },
+  bottomTabText: { color: COLORS.muted, fontSize: 11, fontWeight: "700" },
+  bottomTabTextActive: { color: COLORS.red, fontWeight: "900" }
 });
